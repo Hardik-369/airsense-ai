@@ -1,20 +1,22 @@
-import type { Metadata } from 'next'
-import './globals.css'
+import type { Metadata } from "next";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'ExportGuard — Real-Time Export Risk Intelligence',
-  description:
-    'Decide in real-time whether a new export deal is safe to take and on what payment terms.',
-}
+  title: "AirSense AI — Air Quality Decision Intelligence",
+  description: "Live air quality decision intelligence for Indian cities. Powered by CPCB monitoring data via WAQI and Google Gemini.",
+};
 
 export default function RootLayout({
   children,
-}: {
-  children: React.ReactNode
-}) {
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+      </head>
+      <body className="antialiased">{children}</body>
     </html>
-  )
+  );
 }

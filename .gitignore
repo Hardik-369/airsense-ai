@@ -1,12 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+venv/
+.env
+*.env.local
+
+# Node
 node_modules/
 .next/
-__pycache__/
-*.pyc
-.venv/
-venv/
-*.log
-quixotic-carver-418112-28393d34f039.json
-data/raw/*.csv
-benchmark_results.json
-frontend/out/
-model/exportguard_model.pkl
+out/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db

@@ -1,65 +1,113 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-
-body {
-  font-family: 'IBM Plex Sans', system-ui, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  @apply bg-[#fef3c7] text-stone-900;
+@theme {
+  --color-base: #05070a;
+  --color-surface: #0c0f15;
+  --color-card: rgba(18, 22, 32, 0.85);
+  --color-border: rgba(255, 255, 255, 0.04);
+  --color-border-accent: rgba(255, 255, 255, 0.08);
+  --color-text-primary: #f0f0f0;
+  --color-text-secondary: rgba(255, 255, 255, 0.35);
+  --color-accent-gold: #fbbf24;
+  --color-accent-teal: #2dd4bf;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
+* { box-sizing: border-box; }
+
+body {
+  background: var(--color-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle noise overlay via CSS */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Subtle grid overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Card style: border-only, no fill */
+.card {
+  background: var(--color-card);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  transition: border-color 0.2s;
+  position: relative;
+  z-index: 1;
+}
+
+.card:hover {
+  border-color: var(--color-border-accent);
+}
+
+.card-accent {
+  border-left: 3px solid;
+}
+
+/* Typography utilities */
+.label-xs {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.number-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Animations */
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes scanline {
-  0% { transform: translateY(-100%); }
-  100% { transform: translateY(100vh); }
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.animate-fadeIn { animation: fadeIn 0.35s ease-out; }
-
-.font-mono, .font-space {
-  font-family: 'Space Mono', monospace;
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
 }
 
-.btn-retro {
-  @apply px-4 py-2.5 font-bold text-sm border-[3px] border-stone-900 
-         bg-stone-900 text-white 
-         hover:bg-white hover:text-stone-900 
-         transition-colors duration-100
-         disabled:opacity-40 disabled:cursor-not-allowed;
-}
+.animate-slide-up { animation: slide-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-fade-in { animation: fade-in 0.4s ease both; }
+.delay-100 { animation-delay: 100ms; }
+.delay-200 { animation-delay: 200ms; }
+.delay-300 { animation-delay: 300ms; }
 
-.btn-retro-amber {
-  @apply btn-retro bg-amber-500 text-stone-900 border-amber-600
-         hover:bg-amber-400;
-}
-
-.btn-retro-emerald {
-  @apply btn-retro bg-emerald-600 text-white border-emerald-700
-         hover:bg-emerald-500;
-}
-
-.btn-retro-rose {
-  @apply btn-retro bg-rose-600 text-white border-rose-700
-         hover:bg-rose-500;
-}
-
-.card-retro {
-  @apply bg-white border-[3px] border-stone-900;
-}
-
-.input-retro {
-  @apply w-full border-[3px] border-stone-900 px-3 py-2.5 text-sm
-         bg-stone-50 focus:bg-white focus:outline-none 
-         focus:border-amber-500 transition-colors font-mono;
-}
-
-.tag-retro {
-  @apply inline-block border-2 border-stone-900 px-2.5 py-1 text-[11px] 
-         font-bold uppercase tracking-wider;
-}
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }

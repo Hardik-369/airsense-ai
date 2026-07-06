@@ -1,522 +1,200 @@
-'use client'
+"use client";
 
-import { useState, FormEvent, useCallback } from 'react'
-
-interface ScoreResult {
-  risk_score: number
-  risk_category: string
-  recommended_payment_terms: string
-  supporting_reasons: string[]
-  country_stability: number
-  currency_volatility: number
-  trade_sanctions: boolean
-  avg_payment_delay: number
-  dispute_rate: number
-  buyer_reliability_score: number
-  suggested_credit_limit: number
-}
-
-interface BuyerHistory {
-  buyer_id: string
-  total_orders: number
-  total_value_usd: number
-  avg_payment_delay_days: number
-  dispute_rate: number
-  paid_in_full_rate: number
-  primary_country: string
-}
-
-interface CountryRisk {
-  country: string
-  records: Array<{
-    month: string
-    political_stability_score: number
-    currency_volatility_index: number
-    trade_sanctions_flag: number
-  }>
-}
-
-interface RecentDeal {
-  id: number
-  country: string
-  hs_code: number
-  value: number
-  score: number
-  category: string
-  terms: string
-  timestamp: string
-}
-
-const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'
-
-const SAMPLES = [
-  { label: 'India Textiles', b: 'buyer_00001', c: 'India', h: '61', v: '50000' },
-  { label: 'UAE Machinery', b: 'buyer_02470', c: 'UAE', h: '84', v: '120000' },
-  { label: 'Nigeria Steel', b: '', c: 'Nigeria', h: '72', v: '250000' },
-  { label: 'Swiss Pharma', b: 'buyer_05258', c: 'Switzerland', h: '11', v: '75000' },
-  { label: 'USA Electronics', b: 'buyer_03551', c: 'USA', h: '84', v: '200000' },
-]
+import { useState, useEffect, useCallback } from "react";
+import CityStrip from "./components/CityStrip";
+import AqiHero from "./components/AqiHero";
+import TrendChart from "./components/TrendChart";
+import ChatPanel from "./components/ChatPanel";
+import ActionPlanPanel from "./components/ActionPlanPanel";
+import CitiesGrid from "./components/CitiesGrid";
+import { CurrentData, TrendData } from "./types";
+import { API_BASE } from "./lib/config";
 
 export default function Home() {
-  const [bId, setBId] = useState('')
-  const [ctry, setCtry] = useState('')
-  const [hs, setHs] = useState('')
-  const [val, setVal] = useState('')
-  const [res, setRes] = useState<ScoreResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [err, setErr] = useState('')
-  const [hist, setHist] = useState<BuyerHistory | null>(null)
-  const [deals, setDeals] = useState<RecentDeal[]>([])
-  const [tab, setTab] = useState<'score' | 'explore'>('score')
-  const [lCtry, setLCtry] = useState('')
-  const [lRes, setLRes] = useState<CountryRisk | null>(null)
-  const [lBusy, setLBusy] = useState(false)
-  const [showHS, setShowHS] = useState(false)
+  const [city, setCity] = useState("Delhi");
+  const [customCity, setCustomCity] = useState("");
+  const [current, setCurrent] = useState<CurrentData | null>(null);
+  const [trend, setTrend] = useState<TrendData | null>(null);
+  const [loadingCurrent, setLoadingCurrent] = useState(false);
+  const [loadingTrend, setLoadingTrend] = useState(false);
+  const [error, setError] = useState("");
 
-  const submit = useCallback(async (e: FormEvent) => {
-    e.preventDefault()
-    if (!ctry || !hs || !val) return
-    setLoading(true); setErr(''); setRes(null); setHist(null)
+  const activeCity = customCity || city;
+
+  const fetchCurrent = useCallback(async (c: string) => {
+    setLoadingCurrent(true); setError("");
     try {
-      const r = await fetch(`${API}/score-deal`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ buyer_id: bId || null, buyer_country: ctry, hs_code: parseInt(hs), invoice_value_usd: parseFloat(val) }),
-      })
-      if (!r.ok) throw new Error((await r.json()).detail || 'Error')
-      const d: ScoreResult = await r.json()
-      setRes(d)
-      setDeals(p => [{ id: Date.now(), country: ctry, hs_code: parseInt(hs), value: parseFloat(val), score: d.risk_score, category: d.risk_category, terms: d.recommended_payment_terms, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, ...p].slice(0, 30))
-      if (bId) fetch(`${API}/buyer/${bId}/history`).then(r => { if (r.ok) r.json().then(setHist) }).catch(() => {})
-    } catch (e: unknown) { setErr(e instanceof Error ? e.message : 'Error') }
-    finally { setLoading(false) }
-  }, [bId, ctry, hs, val])
+      const r = await fetch(`${API_BASE}/api/current?city=${encodeURIComponent(c)}`);
+      if (!r.ok) throw new Error(`Error ${r.status}`);
+      setCurrent(await r.json());
+    } catch (e: any) { setError(e.message); setCurrent(null); }
+    finally { setLoadingCurrent(false); }
+  }, []);
 
-  const searchCtry = useCallback(async () => {
-    if (!lCtry.trim()) return
-    setLBusy(true); setLRes(null)
-    try { const r = await fetch(`${API}/country/${lCtry.trim()}/risk-trend`); if (r.ok) setLRes(await r.json()) } catch {}
-    setLBusy(false)
-  }, [lCtry])
+  const fetchTrend = useCallback(async (c: string) => {
+    setLoadingTrend(true);
+    try {
+      const r = await fetch(`${API_BASE}/api/trend?city=${encodeURIComponent(c)}&days=7`);
+      if (!r.ok) throw new Error();
+      setTrend(await r.json());
+    } catch { setTrend(null); }
+    finally { setLoadingTrend(false); }
+  }, []);
 
-  const fill = (s: typeof SAMPLES[0]) => { setBId(s.b); setCtry(s.c); setHs(s.h); setVal(s.v); setRes(null); setHist(null); setErr('') }
+  useEffect(() => { fetchCurrent(activeCity); fetchTrend(activeCity); }, [activeCity, fetchCurrent, fetchTrend]);
 
-  const sc = (s: number) => s < 30 ? 'emerald' : s < 60 ? 'amber' : 'rose'
-  const scBg = (s: number) => s < 30 ? 'bg-emerald-600' : s < 60 ? 'bg-amber-500' : 'bg-rose-600'
-  const scBorder = (s: number) => s < 30 ? 'border-emerald-600' : s < 60 ? 'border-amber-500' : 'border-rose-600'
-  const scText = (s: number) => s < 30 ? 'text-emerald-700' : s < 60 ? 'text-amber-700' : 'text-rose-700'
+  const isAnomaly = trend?.trend_flag === "rising" || trend?.trend_flag === "escalation";
+
+  const handleCustomCity = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (customCity.trim()) {
+      setCity(customCity.trim());
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#fef3c7]">
-      {/* ── HEADER ── */}
-      <header className="bg-stone-900 text-white border-b-[6px] border-amber-500">
-        <div className="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <h1 className="text-xl font-bold tracking-tight" style={{ fontFamily: "'Space Mono', monospace" }}>EXPORTGUARD</h1>
-            <span className="text-[10px] bg-amber-500 text-stone-900 font-bold px-2 py-1">v1.0</span>
+    <div className="relative" style={{ zIndex: 1 }}>
+      {/* Header */}
+      <header className="fixed top-0 left-0 right-0 z-50" style={{ background: "rgba(5,7,10,0.85)", backdropFilter: "blur(20px)", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+        <div className="mx-auto" style={{ maxWidth: 1440, padding: "12px 32px" }}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div style={{ width: 26, height: 26, borderRadius: 6, background: "linear-gradient(135deg, #fbbf24, #f59e0b)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+                </svg>
+              </div>
+              <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: "-0.02em", color: "#f0f0f0" }}>AirSense<span style={{ color: "#fbbf24", fontWeight: 800 }}>AI</span></span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase" }}>Live</span>
+              <span style={{ width: 5, height: 5, borderRadius: "50%", background: "#2dd4bf", boxShadow: "0 0 8px rgba(45,212,191,0.4)", animation: "pulse-dot 2s ease-in-out infinite" }} />
+            </div>
           </div>
-          <nav className="flex items-center gap-1">
-            {(['score', 'explore'] as const).map(t => (
-              <button key={t} onClick={() => setTab(t)}
-                className={`px-4 py-1.5 text-xs font-bold uppercase tracking-wider border-2 transition-colors ${
-                  tab === t ? 'bg-amber-500 text-stone-900 border-amber-500' : 'bg-transparent text-white border-transparent hover:border-white/30'
-                }`}>
-                {t === 'score' ? '[ Score Deal ]' : '[ Explore ]'}
-              </button>
-            ))}
-          </nav>
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-5 py-6">
-
-        {/* ══════════════════════════════════════════
-           TAB: SCORE
-           ══════════════════════════════════════════ */}
-        {tab === 'score' && (
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-            {/* ── LEFT COL ── */}
-            <div className="lg:col-span-2 space-y-5">
-              {/* FORM */}
-              <div className="card-retro p-5">
-                <h2 className="text-sm font-bold uppercase tracking-wider mb-0.5" style={{ fontFamily: "'Space Mono', monospace" }}>NEW DEAL</h2>
-                <p className="text-xs text-stone-500 mb-4 font-mono">Fill in the details or try a sample.</p>
-
-                <div className="flex flex-wrap gap-1.5 mb-5">
-                  {SAMPLES.map((s, i) => (
-                    <button key={i} onClick={() => fill(s)}
-                      className="tag-retro border-stone-300 text-stone-600 hover:bg-stone-900 hover:text-white hover:border-stone-900 transition-colors cursor-pointer">
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-
-                <form onSubmit={submit} className="space-y-3.5">
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider block mb-1">Buyer ID <span className="font-normal text-stone-400">(optional)</span></label>
-                    <input value={bId} onChange={e => setBId(e.target.value)} className="input-retro" placeholder="buyer_00001" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-bold uppercase tracking-wider block mb-1">Buyer Country *</label>
-                    <input value={ctry} onChange={e => setCtry(e.target.value)} className="input-retro" placeholder="India, USA, Nigeria..." required />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-bold uppercase tracking-wider block mb-1">HS Code *</label>
-                      <div className="relative">
-                        <input value={hs} onChange={e => setHs(e.target.value)} className="input-retro" placeholder="61" required type="number" min={1} max={99} />
-                        <button type="button" onClick={() => setShowHS(!showHS)} className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-bold bg-stone-200 px-1.5 py-0.5 border-2 border-stone-900">?</button>
-                      </div>
-                      {showHS && (
-                        <div className="mt-1 border-[3px] border-stone-900 bg-white p-2 text-xs max-h-48 overflow-y-auto space-y-0.5">
-                          {[[1,'Textiles'],[2,'Chemicals'],[3,'Machinery'],[4,'Electronics'],[5,'Automotive'],[6,'Pharma'],[7,'Plastics'],[8,'Agricultural'],[9,'Steel'],[10,'Ceramics'],[11,'Leather'],[12,'Paper'],[13,'Wood'],[14,'Minerals'],[15,'Food'],[16,'Rubber'],[17,'Glass'],[18,'Precious Metals'],[19,'Base Metals'],[20,'Footwear'],[21,'Optical']].map(([k,v]) => (
-                            <div key={k} className="flex justify-between px-1 py-0.5 hover:bg-amber-50 cursor-pointer font-mono" onClick={() => { setHs(String(k)); setShowHS(false) }}>
-                              <span className="font-bold">HS {String(k).padStart(2,'0')}</span><span className="text-stone-500">{v as string}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <label className="text-xs font-bold uppercase tracking-wider block mb-1">Invoice (USD) *</label>
-                      <input value={val} onChange={e => setVal(e.target.value)} className="input-retro" placeholder="50000" required type="number" min={1} />
-                    </div>
-                  </div>
-                  <button type="submit" disabled={loading || !ctry || !hs || !val}
-                    className="w-full btn-retro text-sm tracking-wider">
-                    {loading ? 'SCORING...' : '[ SCORE DEAL ]'}
-                  </button>
-                </form>
-              </div>
-
-              {/* BUYER PROFILE */}
-              {hist && (
-                <div className="card-retro p-5 animate-fadeIn">
-                  <div className="flex items-center gap-2 mb-4">
-                    <span className="w-3 h-3 bg-amber-500 border-2 border-stone-900" />
-                    <span className="text-sm font-bold font-mono uppercase tracking-wider">{hist.buyer_id}</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="border-2 border-stone-900 bg-stone-50 p-2.5">
-                      <p className="text-xl font-bold font-mono">{hist.total_orders}</p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Orders</p>
-                    </div>
-                    <div className="border-2 border-stone-900 bg-stone-50 p-2.5">
-                      <p className="text-xl font-bold font-mono">{hist.avg_payment_delay_days.toFixed(0)}d</p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Delay</p>
-                    </div>
-                    <div className="border-2 border-stone-900 bg-stone-50 p-2.5">
-                      <p className="text-xl font-bold font-mono">{(hist.dispute_rate * 100).toFixed(0)}%</p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Disputes</p>
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5 text-[10px] font-bold font-mono uppercase tracking-wider">
-                    <span className="tag-retro text-[10px]">{hist.primary_country}</span>
-                    <span className="tag-retro text-[10px]">${(hist.total_value_usd / 1_000_000).toFixed(1)}M</span>
-                    <span className="tag-retro text-[10px]">{(hist.paid_in_full_rate * 100).toFixed(0)}% Paid</span>
-                  </div>
-                </div>
-              )}
+      <main style={{ paddingTop: 58 }}>
+        <div className="mx-auto" style={{ maxWidth: 1440, padding: "20px 32px 60px" }}>
+          {/* City Selection + Custom City Input */}
+          <div className="animate-slide-up" style={{ marginBottom: 20, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <CityStrip active={city} onSelect={(c) => { setCity(c); setCustomCity(""); }} />
             </div>
-
-            {/* ── RIGHT COL ── */}
-            <div className="lg:col-span-3 space-y-5">
-
-              {err && <div className="border-[3px] border-rose-600 bg-rose-50 p-4 text-sm font-bold text-rose-700">{err}</div>}
-
-              {/* RESULT CARD */}
-              {res && (
-                <div className="card-retro p-6 animate-fadeIn">
-                  {/* BIG — ACTION FIRST */}
-                  <div className={`border-[4px] ${scBorder(res.risk_score)} p-4 mb-5 text-center`}>
-                    <p className="text-[11px] font-bold uppercase tracking-widest text-stone-500 font-mono">Recommended Action</p>
-                    <p className={`text-3xl font-black mt-1 uppercase tracking-tight ${scText(res.risk_score)}`} style={{ fontFamily: "'Space Mono', monospace" }}>
-                      {res.risk_score < 30 ? 'CREDIT OK' : res.risk_score < 60 ? 'LC REQUIRED' : 'ADVANCE PAYMENT'}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-row items-start gap-5">
-                    {/* Big score block */}
-                    <div className={`w-20 h-20 border-[4px] ${scBorder(res.risk_score)} flex flex-col items-center justify-center shrink-0
-                      ${res.risk_category === 'Low Risk' ? 'bg-emerald-50' : res.risk_category === 'Medium Risk' ? 'bg-amber-50' : 'bg-rose-50'}`}>
-                      <span className={`text-3xl font-black font-mono leading-none ${scText(res.risk_score)}`}>{Math.round(res.risk_score)}</span>
-                      <span className="text-[8px] font-bold font-mono text-stone-500 mt-0.5">/ 100</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-baseline gap-3">
-                        <p className={`text-lg font-black uppercase tracking-tight ${scText(res.risk_score)}`}>{res.risk_category}</p>
-                        <span className="text-[10px] font-bold font-mono text-stone-500">Credit: ${res.suggested_credit_limit >= 1000 ? `${(res.suggested_credit_limit / 1000).toFixed(0)}K` : res.suggested_credit_limit.toFixed(0)}</span>
-                      </div>
-                      <div className="w-full h-3 border-[3px] border-stone-900 mt-2 bg-stone-100">
-                        <div className={`h-full transition-all duration-500 ${scBg(res.risk_score)}`} style={{ width: `${res.risk_score}%` }} />
-                      </div>
-                      <p className="text-[10px] font-mono font-bold text-stone-500 mt-1">{res.recommended_payment_terms}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-5 pt-4 border-t-[3px] border-stone-900">
-                    <p className="text-[11px] font-bold uppercase tracking-widest text-stone-500 font-mono mb-3">Why?</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {res.supporting_reasons.map((r, i) => (
-                        <div key={i} className="border-[3px] border-stone-900 bg-stone-50 p-3 text-sm">
-                          <span className={`inline-block w-5 h-5 ${scBg(res.risk_score)} text-white text-xs font-bold font-mono flex items-center justify-center mb-1`}>{i + 1}</span>
-                          {r}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="mt-5 pt-4 border-t-[3px] border-stone-900">
-                    <p className="text-[11px] font-bold uppercase tracking-widest text-stone-500 font-mono mb-3">Deal Insights</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      <div className="border-[3px] border-stone-900 bg-white p-3">
-                        <p className="text-[9px] font-black font-mono uppercase text-stone-500">Country Stability</p>
-                        <p className="text-xl font-black font-mono mt-1 text-emerald-700">{res.country_stability.toFixed(2)}</p>
-                        <div className="w-full h-2 border-[2px] border-stone-900 mt-1.5 bg-stone-100">
-                          <div className="h-full bg-emerald-600" style={{ width: `${res.country_stability * 100}%` }} />
-                        </div>
-                      </div>
-                      <div className="border-[3px] border-stone-900 bg-white p-3">
-                        <p className="text-[9px] font-black font-mono uppercase text-stone-500">Currency Volatility</p>
-                        <p className="text-xl font-black font-mono mt-1 text-amber-700">{res.currency_volatility.toFixed(2)}</p>
-                        <div className="w-full h-2 border-[2px] border-stone-900 mt-1.5 bg-stone-100">
-                          <div className={`h-full ${res.currency_volatility > 0.5 ? 'bg-rose-600' : 'bg-amber-500'}`} style={{ width: `${res.currency_volatility * 100}%` }} />
-                        </div>
-                      </div>
-                      <div className="border-[3px] border-stone-900 bg-white p-3">
-                        <p className="text-[9px] font-black font-mono uppercase text-stone-500">Buyer Reliability</p>
-                        <p className={`text-xl font-black font-mono mt-1 ${res.buyer_reliability_score >= 70 ? 'text-emerald-700' : res.buyer_reliability_score >= 40 ? 'text-amber-700' : 'text-rose-700'}`}>
-                          {res.buyer_reliability_score.toFixed(0)}%
-                        </p>
-                        {res.avg_payment_delay > 0 && (
-                          <p className="text-[10px] font-mono text-stone-500 mt-0.5">{res.avg_payment_delay.toFixed(0)}d avg delay</p>
-                        )}
-                      </div>
-                      <div className="border-[3px] border-stone-900 bg-white p-3 relative">
-                        {res.trade_sanctions && (
-                          <span className="absolute -top-2 -right-2 bg-rose-600 text-white text-[9px] font-black font-mono px-1.5 py-0.5 border-[2px] border-stone-900 z-10">SANCTIONS</span>
-                        )}
-                        <p className="text-[9px] font-black font-mono uppercase text-stone-500">Credit Limit</p>
-                        <p className="text-xl font-black font-mono mt-1 text-stone-900">${res.suggested_credit_limit >= 1000 ? `${(res.suggested_credit_limit / 1000).toFixed(0)}K` : res.suggested_credit_limit.toFixed(0)}</p>
-                        <p className="text-[9px] font-mono text-stone-500">suggested max</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* RECENT DEALS */}
-              {deals.length > 0 && (
-                <div className="card-retro animate-fadeIn">
-                  <div className="border-b-[3px] border-stone-900 px-5 py-3 flex items-center justify-between">
-                    <h3 className="text-sm font-bold font-mono uppercase tracking-wider">Recent Scores</h3>
-                    <div className="flex items-center gap-3 text-[10px] font-bold font-mono uppercase">
-                      <span className="w-2.5 h-2.5 bg-emerald-600 border border-stone-900 inline-block" />{deals.filter(d => d.score < 30).length}
-                      <span className="w-2.5 h-2.5 bg-amber-500 border border-stone-900 inline-block" />{deals.filter(d => d.score >= 30 && d.score < 60).length}
-                      <span className="w-2.5 h-2.5 bg-rose-600 border border-stone-900 inline-block" />{deals.filter(d => d.score >= 60).length}
-                    </div>
-                  </div>
-                  {/* Score distribution summary */}
-                  {deals.length >= 2 && (
-                    <div className="px-5 py-2.5 border-b-[3px] border-stone-900 bg-stone-50 flex items-center gap-4 text-[10px] font-bold font-mono">
-                      <span className="text-stone-500 uppercase tracking-wider">Range:</span>
-                      <span className="text-emerald-700">Low {deals.filter(d => d.score < 30).length}</span>
-                      <span className="text-amber-700">Med {deals.filter(d => d.score >= 30 && d.score < 60).length}</span>
-                      <span className="text-rose-700">High {deals.filter(d => d.score >= 60).length}</span>
-                      <span className="ml-auto text-stone-500">Avg: {(deals.reduce((s, d) => s + d.score, 0) / deals.length).toFixed(0)}</span>
-                    </div>
-                  )}
-                  <div className="divide-y-[3px] divide-stone-900 max-h-[350px] overflow-y-auto">
-                    {deals.map(d => (
-                      <div key={d.id} className="px-5 py-2.5 flex items-center gap-3 text-sm hover:bg-amber-50 transition-colors">
-                        <span className={`w-10 h-10 border-[3px] border-stone-900 flex items-center justify-center text-sm font-black font-mono text-white ${scBg(d.score)}`}>
-                          {Math.round(d.score)}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-bold font-mono">{d.country} <span className="font-normal text-stone-500">HS {d.hs_code}</span></p>
-                          <p className="text-xs font-mono text-stone-500">${d.value.toLocaleString()} &middot; {d.timestamp}</p>
-                        </div>
-                        <span className="text-[11px] font-bold font-mono text-right shrink-0 max-w-[140px] uppercase">{d.terms}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* EMPTY */}
-              {!res && deals.length === 0 && !err && (
-                <div className="card-retro p-10 text-center">
-                  <div className="w-16 h-16 border-[4px] border-stone-900 bg-amber-100 flex items-center justify-center mx-auto mb-4">
-                    <span className="text-2xl font-bold font-mono text-stone-600">?</span>
-                  </div>
-                  <p className="text-lg font-black font-mono uppercase tracking-wider text-stone-500">Score a Deal</p>
-                  <p className="text-sm font-mono text-stone-400 mt-1">Fill in the form or click a sample above</p>
-                  <div className="flex justify-center gap-2 mt-5">
-                    {SAMPLES.slice(0, 3).map((s, i) => (
-                      <button key={i} onClick={() => fill(s)}
-                        className="tag-retro border-stone-400 text-stone-600 hover:bg-stone-900 hover:text-white hover:border-stone-900 cursor-pointer">
-                        {s.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <form onSubmit={handleCustomCity} style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+              <input
+                value={customCity}
+                onChange={(e) => setCustomCity(e.target.value)}
+                placeholder="Any city..."
+                style={{
+                  width: 140, padding: "7px 12px", borderRadius: 6, border: "1px solid rgba(255,255,255,0.06)",
+                  background: "rgba(255,255,255,0.03)", color: "#f0f0f0", fontSize: 12, outline: "none",
+                  fontFamily: "var(--font-mono)", letterSpacing: "0.02em",
+                }}
+                onFocus={(e) => e.currentTarget.style.borderColor = "rgba(251,191,36,0.3)"}
+                onBlur={(e) => e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"}
+              />
+              <button type="submit"
+                style={{ padding: "7px 12px", borderRadius: 6, border: "none", background: "linear-gradient(135deg, #fbbf24, #f59e0b)", color: "#05070a", fontWeight: 600, fontSize: 11, cursor: "pointer", whiteSpace: "nowrap" }}>
+                Go
+              </button>
+            </form>
           </div>
-        )}
 
-        {/* ══════════════════════════════════════════
-           TAB: EXPLORE
-           ══════════════════════════════════════════ */}
-        {tab === 'explore' && (
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-
-            <div className="lg:col-span-3">
-              <div className="card-retro p-5">
-                <h2 className="text-sm font-bold font-mono uppercase tracking-wider mb-0.5">Country Risk</h2>
-                <p className="text-xs text-stone-500 mb-4 font-mono">Look up political stability, currency volatility, and sanctions.</p>
-                <div className="flex gap-2 mb-5">
-                  <input value={lCtry} onChange={e => setLCtry(e.target.value)} onKeyDown={e => e.key === 'Enter' && searchCtry()}
-                    className="input-retro flex-1" placeholder="Type a country name..." />
-                  <button onClick={searchCtry} disabled={lBusy} className="btn-retro text-sm">
-                    {lBusy ? '...' : '[ SEARCH ]'}
-                  </button>
-                </div>
-
-                {lRes && lRes.records?.length > 0 && (
-                  <div className="animate-fadeIn">
-                    <div className="border-[3px] border-stone-900 bg-amber-50 p-5">
-                      <h3 className="text-xl font-black font-mono uppercase tracking-tight mb-5">{lRes.country}</h3>
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="border-[3px] border-stone-900 bg-white p-4">
-                          <p className="text-[10px] font-bold font-mono uppercase tracking-wider text-stone-500 mb-1">Stability</p>
-                          <p className="text-2xl font-black font-mono text-emerald-700">{lRes.records[0].political_stability_score.toFixed(2)}</p>
-                          <div className="w-full h-2 border-2 border-stone-900 mt-2 bg-stone-100">
-                            <div className="h-full bg-emerald-600 transition-all" style={{ width: `${lRes.records[0].political_stability_score * 100}%` }} />
-                          </div>
-                        </div>
-                        <div className="border-[3px] border-stone-900 bg-white p-4">
-                          <p className="text-[10px] font-bold font-mono uppercase tracking-wider text-stone-500 mb-1">Volatility</p>
-                          <p className="text-2xl font-black font-mono text-amber-700">{lRes.records[0].currency_volatility_index.toFixed(2)}</p>
-                          <div className="w-full h-2 border-2 border-stone-900 mt-2 bg-stone-100">
-                            <div className="h-full bg-amber-500 transition-all" style={{ width: `${lRes.records[0].currency_volatility_index * 100}%` }} />
-                          </div>
-                        </div>
-                        <div className="border-[3px] border-stone-900 bg-white p-4">
-                          <p className="text-[10px] font-bold font-mono uppercase tracking-wider text-stone-500 mb-1">Sanctions</p>
-                          <p className={`text-2xl font-black font-mono ${lRes.records[0].trade_sanctions_flag ? 'text-rose-700' : 'text-emerald-700'}`}>
-                            {lRes.records[0].trade_sanctions_flag ? 'YES' : 'NO'}
-                          </p>
-                          <div className="w-full h-2 border-2 border-stone-900 mt-2 bg-stone-100">
-                            <div className={`h-full transition-all ${lRes.records[0].trade_sanctions_flag ? 'bg-rose-600 w-full' : 'bg-emerald-600 w-[10%]'}`} />
-                          </div>
-                        </div>
-                      </div>
-                      <p className="text-[10px] font-mono text-stone-500 mt-3">{lRes.records.length} months tracked</p>
-                    </div>
-
-                    {/* Stability trend — mini table */}
-                    <div className="mt-4">
-                      <p className="text-[11px] font-bold font-mono uppercase tracking-wider text-stone-500 mb-2">Stability Trend (last 12 months)</p>
-                      <div className="border-[3px] border-stone-900 divide-y-[2px] divide-stone-900">
-                        {lRes.records.slice(-12).reverse().map((r, i) => (
-                          <div key={i} className="flex items-center gap-3 px-3 py-1.5 text-xs font-mono bg-white">
-                            <span className="w-20 font-bold text-stone-600">{r.month.slice(0, 7)}</span>
-                            <div className="flex-1 h-3 border-[2px] border-stone-900 bg-stone-100">
-                              <div className={`h-full ${r.political_stability_score > 0.6 ? 'bg-emerald-600' : r.political_stability_score > 0.3 ? 'bg-amber-500' : 'bg-rose-600'}`}
-                                style={{ width: `${r.political_stability_score * 100}%` }} />
-                            </div>
-                            <span className="w-12 text-right font-bold text-stone-700">{r.political_stability_score.toFixed(2)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {!lRes && !lBusy && (
-                  <div className="text-center py-12 font-mono text-stone-400">
-                    <p className="text-sm font-bold uppercase tracking-wider">Search a country</p>
-                    <p className="text-xs mt-1">to see its risk profile</p>
-                  </div>
-                )}
-              </div>
+          {error && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", marginBottom: 16, borderRadius: 8, background: "rgba(248,113,113,0.05)", border: "1px solid rgba(248,113,113,0.12)", fontSize: 12, color: "#fca5a5" }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f87171" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              {error}
             </div>
+          )}
 
-            {/* ── SIDEBAR ── */}
-            <div className="lg:col-span-2 space-y-5">
-              {/* HS CODES */}
-              <div className="card-retro p-5">
-                <h3 className="text-sm font-bold font-mono uppercase tracking-wider mb-3">HS Codes</h3>
-                <div className="text-xs space-y-0.5 max-h-64 overflow-y-auto">
-                  {[[1,'Textiles'],[2,'Chemicals'],[3,'Machinery'],[4,'Electronics'],[5,'Automotive'],[6,'Pharma'],[7,'Plastics'],[8,'Agricultural'],[9,'Steel'],[10,'Ceramics'],[11,'Leather'],[12,'Paper'],[13,'Wood'],[14,'Minerals'],[15,'Food'],[16,'Rubber'],[17,'Glass'],[18,'Precious Metals'],[19,'Base Metals'],[20,'Footwear'],[21,'Optical']].map(([k,v]) => (
-                    <div key={k} onClick={() => { setHs(String(k)); setTab('score') }}
-                      className="flex justify-between px-2 py-1.5 border-b-2 border-stone-200 hover:bg-amber-50 hover:border-stone-900 cursor-pointer transition-colors font-mono">
-                      <span className="font-bold">HS {String(k).padStart(2,'0')}</span>
-                      <span className="text-stone-500">{v as string}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* PAYMENT TERMS */}
-              <div className="card-retro p-5">
-                <h3 className="text-sm font-bold font-mono uppercase tracking-wider mb-3">Payment Terms</h3>
-                <div className="space-y-2">
-                  <div className="border-[3px] border-emerald-600 bg-emerald-50 p-3">
-                    <p className="text-xs font-black font-mono text-emerald-700">SCORE 0-30</p>
-                    <p className="text-[11px] font-bold text-emerald-600 mt-0.5">CREDIT OK &mdash; Safe to offer net 30/60 terms</p>
-                  </div>
-                  <div className="border-[3px] border-amber-500 bg-amber-50 p-3">
-                    <p className="text-xs font-black font-mono text-amber-700">SCORE 31-60</p>
-                    <p className="text-[11px] font-bold text-amber-600 mt-0.5">LC REQUIRED &mdash; Bank guarantee recommended</p>
-                  </div>
-                  <div className="border-[3px] border-rose-600 bg-rose-50 p-3">
-                    <p className="text-xs font-black font-mono text-rose-700">SCORE 61-100</p>
-                    <p className="text-[11px] font-bold text-rose-600 mt-0.5">ADVANCE PAYMENT &mdash; Demand full prepayment</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* SESSION */}
-              {deals.length > 0 && (
-                <div className="card-retro p-5">
-                  <h3 className="text-sm font-bold font-mono uppercase tracking-wider mb-3">Session</h3>
-                  <div className="grid grid-cols-2 gap-2 text-center">
-                    <div className="border-[3px] border-stone-900 bg-stone-50 p-3">
-                      <p className="text-2xl font-black font-mono">{deals.length}</p>
-                      <p className="text-[10px] font-bold font-mono uppercase tracking-wider text-stone-500">Scored</p>
-                    </div>
-                    <div className="border-[3px] border-stone-900 bg-stone-50 p-3">
-                      <p className="text-2xl font-black font-mono">{new Set(deals.map(d => d.country)).size}</p>
-                      <p className="text-[10px] font-bold font-mono uppercase tracking-wider text-stone-500">Countries</p>
-                    </div>
-                  </div>
-                  {(() => { const t = deals.length; const l = deals.filter(d => d.score < 30).length; const m = deals.filter(d => d.score >= 30 && d.score < 60).length; const h = deals.filter(d => d.score >= 60).length; return t > 0 && (
-                    <div className="mt-3">
-                      <div className="flex h-3 border-[3px] border-stone-900">
-                        {l > 0 && <div className="bg-emerald-600" style={{ width: `${(l/t)*100}%` }} />}
-                        {m > 0 && <div className="bg-amber-500" style={{ width: `${(m/t)*100}%` }} />}
-                        {h > 0 && <div className="bg-rose-600" style={{ width: `${(h/t)*100}%` }} />}
-                      </div>
-                      <div className="flex justify-center gap-3 mt-1 text-[10px] font-bold font-mono">
-                        {l > 0 && <span className="flex items-center gap-1"><span className="w-2 h-2 bg-emerald-600 border border-stone-900" />{l}</span>}
-                        {m > 0 && <span className="flex items-center gap-1"><span className="w-2 h-2 bg-amber-500 border border-stone-900" />{m}</span>}
-                        {h > 0 && <span className="flex items-center gap-1"><span className="w-2 h-2 bg-rose-600 border border-stone-900" />{h}</span>}
-                      </div>
-                    </div>
-                  )})()}
-                </div>
-              )}
-            </div>
+          {/* Row 1: AQI Hero + Pollutant Sidebar */}
+          <div className="animate-slide-up" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 14, marginBottom: 14 }}>
+            <AqiHero data={current} loading={loadingCurrent} />
+            <PollutantCard data={current} loading={loadingCurrent} />
           </div>
-        )}
 
-      </div>
+          {/* Row 2: Trend Chart (full width) */}
+          <div className="animate-slide-up delay-100" style={{ marginBottom: 14 }}>
+            <TrendChart data={trend} loading={loadingTrend} />
+          </div>
 
-      <footer className="border-t-[3px] border-stone-900 mt-8 px-5 py-4 text-center text-[10px] font-mono font-bold text-stone-500">
-        EXPORTGUARD &middot; FASTAPI + NEXT.JS + BIGQUERY
+          {/* Row 3: Chat + Action Plan */}
+          <div className="animate-slide-up delay-200" style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 14, marginBottom: 20 }}>
+            <ChatPanel activeCity={activeCity} />
+            <ActionPlanPanel
+              activeCity={activeCity}
+              showTrigger={isAnomaly}
+              trendSummary={trend?.trend_summary || ""}
+              currentAqi={current?.aqi || 0}
+              currentCategory={current?.category || ""}
+            />
+          </div>
+
+          {/* Row 4: All Cities */}
+          <div className="animate-slide-up delay-300">
+            <CitiesGrid activeCity={city} onSelect={(c) => { setCity(c); setCustomCity(""); }} />
+          </div>
+        </div>
+      </main>
+
+      <footer style={{ borderTop: "1px solid rgba(255,255,255,0.04)", padding: "24px 32px", position: "relative", zIndex: 1 }}>
+        <div className="mx-auto" style={{ maxWidth: 1440, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.15)" }}>Live CPCB data via WAQI &middot; Google Gemini</span>
+          <span style={{ fontSize: 10, color: "rgba(255,255,255,0.1)", fontStyle: "italic" }}>BigQuery &rarr; Vertex AI &rarr; Looker</span>
+        </div>
       </footer>
     </div>
-  )
+  );
+}
+
+function PollutantCard({ data, loading }: { data: CurrentData | null; loading: boolean }) {
+  if (loading) {
+    return (
+      <div className="card" style={{ padding: "22px 24px" }}>
+        <div className="animate-pulse space-y-4">
+          <div style={{ height: 12, width: "50%", background: "rgba(255,255,255,0.04)", borderRadius: 4 }} />
+          {[1,2,3,4].map(i => <div key={i} style={{ height: 32, background: "rgba(255,255,255,0.03)", borderRadius: 6 }} />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (!data?.pollutants || Object.keys(data.pollutants).length === 0) {
+    return (
+      <div className="card" style={{ padding: "22px 24px", display: "flex", alignItems: "center", justifyContent: "center", color: "rgba(255,255,255,0.15)", fontSize: 12 }}>
+        No pollutant data
+      </div>
+    );
+  }
+
+  const LABELS: Record<string, string> = { pm25: "PM₂.₅", pm10: "PM₁₀", no2: "NO₂", so2: "SO₂", co: "CO", o3: "O₃" };
+
+  return (
+    <div className="card" style={{ padding: "22px 24px" }}>
+      <div style={{ fontSize: 9, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(255,255,255,0.2)", marginBottom: 16 }}>
+        Pollutant Levels
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {Object.entries(data.pollutants).filter(([k]) => ["pm25","pm10","no2","so2","co","o3"].includes(k)).map(([key, val]) => {
+          const maxVal = key === "pm25" ? 250 : key === "pm10" ? 350 : key === "no2" ? 200 : key === "so2" ? 200 : key === "co" ? 50 : 180;
+          const pct = Math.min((val / maxVal) * 100, 100);
+          const barColor = pct < 30 ? "#2dd4bf" : pct < 60 ? "#fbbf24" : pct < 80 ? "#fb923c" : "#f87171";
+          return (
+            <div key={key}>
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
+                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", fontFamily: "var(--font-mono)" }}>{LABELS[key] || key}</span>
+                <span style={{ fontSize: 11, color: "rgba(255,255,255,0.6)", fontWeight: 600, fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums" }}>{val}</span>
+              </div>
+              <div style={{ height: 4, background: "rgba(255,255,255,0.04)", borderRadius: 2, overflow: "hidden" }}>
+                <div style={{ height: "100%", width: `${pct}%`, background: barColor, borderRadius: 2, transition: "width 0.6s ease" }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
